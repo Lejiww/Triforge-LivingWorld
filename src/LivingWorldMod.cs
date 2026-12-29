@@ -14,6 +14,7 @@ public sealed class LivingWorldMod : Mod
     public override string Name => "Living World";
     public override Version Version => new(2, 1, 2);
     public override string Author => "Triforge";
+    public override string Website => "https://github.com/Lejiww/Triforge-LivingWorld";
     public override string Description =>
         "Time passes: dawn, day, dusk and night, the days and the seasons with their colors. A weather true to each " +
         "season: clouds, rain, storms, snow, fog. Moments of the world's life as the land, the hour and the weather bring " +
