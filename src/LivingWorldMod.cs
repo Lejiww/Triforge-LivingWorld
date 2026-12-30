@@ -12,7 +12,7 @@ public sealed class LivingWorldMod : Mod
 {
     public override string Id => "LivingWorld";
     public override string Name => "Living World";
-    public override Version Version => new(2, 2, 0);
+    public override Version Version => new(2, 2, 1);
     public override string Author => "Triforge";
     public override string Website => "https://github.com/Lejiww/Triforge-LivingWorld";
     public override string Description =>
