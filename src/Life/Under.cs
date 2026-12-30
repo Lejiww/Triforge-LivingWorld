@@ -25,7 +25,7 @@ internal static class Under
         Game.Events.World.TerrainBroken.Subscribe(e =>
         {
             double share = Settings.UnderBushes / 100.0;
-            if (share <= 0 || !Settings.Life || Game.World.IsIndoors || s_all.Count > 4)
+            if (share <= 0 || !Parts.Life || !Settings.Life || Game.World.IsIndoors || s_all.Count > 4)
                 return;
             var w = Director.Here;
             bool cold = w.Season == Season.Winter || Game.Weather.SnowCover > 0.3;

@@ -12,7 +12,7 @@ public sealed class LivingWorldMod : Mod
 {
     public override string Id => "LivingWorld";
     public override string Name => "Living World";
-    public override Version Version => new(2, 1, 2);
+    public override Version Version => new(2, 2, 0);
     public override string Author => "Triforge";
     public override string Website => "https://github.com/Lejiww/Triforge-LivingWorld";
     public override string Description =>
@@ -68,12 +68,15 @@ public sealed class LivingWorldMod : Mod
         Life.Shelter.Load();
         Life.Under.Load();
         Life.Journal.Load(ctx);
+        Parts.Offer(ctx);
         ctx.AddMenu("Settings", Settings.Menu);
         ctx.AddMenu("Journal", () => new Life.JournalScreen());
         Game.Events.Game.FileStarted.Subscribe(_ => LoadFile());
         Game.Events.Game.StateLoaded.Subscribe(_ => LoadFile());
         Game.Events.World.AreaEntered.Subscribe(e => { Look.AreaEntered(); Life.Effects.AreaEntered(e.WalkedOn); });
         Game.Events.Frame.Ended.Subscribe(_ => Frame());
+        // (beside another mod's part of the picture: ours added once it has set its own)
+        Game.Events.Frame.Ended.Subscribe(_ => { if (!Parts.WholePicture) Picture(); }, HandlerOrder.Last);
         Game.Events.Frame.Ended.Subscribe(_ => Life.LifeServer.Tell());   // where this Link is, for the server's life events
         // The server's decisions (its part: LoadServer), applied here as on every player's PC: the weather it draws
         // (blending in), the life events it draws for this Link's place (LifeServer: told where this Link is), its
@@ -82,6 +85,7 @@ public sealed class LivingWorldMod : Mod
         Life.LifeServer.LoadPlayer(ctx.Server);
         ctx.Server.OnShared<Dictionary<string, System.Text.Json.JsonElement>>("settings",
             v => Settings.FromServer(ctx.Server.IsRemote ? v : null));
+        Settings.Server = ctx.Server;
         // Another mod's weather (a rain dance) blends in like ours.
         Game.Events.Weather.Changed.Subscribe(WeatherSystem.Changed);
         Game.Events.Weather.Changed.Subscribe(e => Log($"weather: {e.Previous} -> {e.Current} at {Clock.TimeText}"));
@@ -100,13 +104,22 @@ public sealed class LivingWorldMod : Mod
         Life.Sheet.LoadAll(ctx);
     }
 
+    // The light and the sky of the picture (no game file played: the title, the file select, the story's demo, the credits: none).
+    private static void Picture()
+    {
+        if (Game.World.Here == null)
+            Look.Clear();
+        else
+            Look.Update();
+    }
+
     private void Frame()
     {
-        if (Game.World.Here == null)   // no game file played: the title, the file select, the story's demo, the credits
+        Settings.Frame();
+        if (Game.World.Here == null)
         {
-            Game.Graphics.Grade.Reset();
-            Game.Graphics.Sky.Reset();
-            Game.Graphics.Sky.HideGameRain = false;
+            if (Parts.WholePicture)
+                Picture();
             return;
         }
         if (Clock.Intro && (Game.Story.WorldStep >= StoryProgress.ZeldaRescued || !Settings.IntroNight))
@@ -118,8 +131,10 @@ public sealed class LivingWorldMod : Mod
         // Test switch: Zelda put at the sanctuary (step 2) after LW_ENDINTRO frames of the rainy night.
         if (Clock.Intro && Game.World.IsPlaying && Game.Launch.TryGet("LW_ENDINTRO", out int endIntro) && ++_introFrames == endIntro)
             Game.Story.Progress = StoryProgress.ZeldaRescued;
-        Game.Graphics.Sky.HideGameRain = Clock.Intro;
-        Game.Time.MinutesPerFrame = 0;
+        if (Parts.Weather)
+            Game.Graphics.Sky.HideGameRain = Clock.Intro;
+        if (Parts.Time)
+            Game.Time.MinutesPerFrame = 0;
         if (Game.World.IsPlaying)
         {
             if (Clock.Intro)
@@ -135,7 +150,8 @@ public sealed class LivingWorldMod : Mod
         }
         Clock.Publish();
         WeatherSystem.Publish();
-        Look.Update();
+        if (Parts.WholePicture)
+            Picture();
         Life.Effects.Frame();
         Life.Sounds.Frame();
         Life.Director.Frame();
@@ -226,11 +242,12 @@ public sealed class LivingWorldMod : Mod
     private void LoadFile()
     {
         var d = Context.FileData;
-        Game.Time.Minutes = d.Get("Minutes", Clock.FirstMorning);
+        if (Parts.Time)
+            Game.Time.Minutes = d.Get("Minutes", Clock.FirstMorning);
         Life.Journal.LoadFile(d);
         WeatherSystem.Settle(d.Get("Weather", WeatherKind.Clear), d.Get("Snow", 0.0));
         // The rainy night: a file before Zelda is at the sanctuary (a file saved past it keeps its hour)
-        Clock.Intro = Settings.IntroNight && Game.Story.WorldStep < StoryProgress.ZeldaRescued;
+        Clock.Intro = Parts.Time && Settings.IntroNight && Game.Story.WorldStep < StoryProgress.ZeldaRescued;
         _introPlayed = false;
         // Test switches (automated tests only): the hour, the season and the weather by name, the snow a file starts with.
         if (Game.Launch.TryGet("LW_HOUR", out double hour)) Game.Time.SetHour(hour);
@@ -243,11 +260,16 @@ public sealed class LivingWorldMod : Mod
     }
 
     // The game saves the file (or a save state is taken): the hour, the weather, the snow as they are now.
+    // (a part left to another mod: ours stays in the file as it was)
     public override void OnSaving(ModFileData data)
     {
-        data.Set("Minutes", Game.Time.Minutes);
-        data.Set("Weather", WeatherSystem.Current);
-        data.Set("Snow", WeatherSystem.SnowCover);
+        if (Parts.Time)
+            data.Set("Minutes", Game.Time.Minutes);
+        if (Parts.Weather)
+        {
+            data.Set("Weather", WeatherSystem.Current);
+            data.Set("Snow", WeatherSystem.SnowCover);
+        }
         Life.Journal.Save(data);
     }
 }

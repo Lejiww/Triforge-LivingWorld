@@ -23,7 +23,7 @@ internal static class WeatherSystem
     // What the season brings (Clear, Cloudy, Rain, Storm, Snow, Fog, Blizzard). The seasons off: spring, summer and autumn together (no snow).
     private static double[] Table(Season s, double hour)
     {
-        if (Settings.Seasons)
+        if (Clock.HasSeasons)
             return Of(s, hour);
         double[] spring = Of(Season.Spring, hour), summer = Of(Season.Summer, hour), autumn = Of(Season.Autumn, hour);
         return spring.Select((chance, i) => (chance + summer[i] + autumn[i]) / 3).ToArray();
@@ -43,15 +43,19 @@ internal static class WeatherSystem
     }
 
     /// <summary>The weather where Link is: none in the Dark World (always the same night), none over the dry desert.</summary>
-    public static WeatherKind Shown => !Settings.Weather || Clock.DarkInPicture || InDesert ? WeatherKind.Clear : Current;
+    public static WeatherKind Shown => !Parts.Weather ? Game.Weather.Here
+        : !Settings.Weather || Clock.DarkInPicture || InDesert ? WeatherKind.Clear : Current;
+
+    /// <summary>There is a weather: the player's choice, or another mod's.</summary>
+    public static bool IsOn => !Parts.Weather || Settings.Weather;
 
     /// <summary>Over the Desert of Mystery or the Dark World's mire (area 0x30 / 0x70), when the player keeps them dry.</summary>
-    public static bool InDesert => Settings.DryDesert && !Game.World.IsIndoors && Game.World.Area is AreaId.Desert or AreaId.MiseryMire;
+    public static bool InDesert => Parts.Weather && Settings.DryDesert && !Game.World.IsIndoors && Game.World.Area is AreaId.Desert or AreaId.MiseryMire;
 
     /// <summary>Game.Events.Weather.Changed: a weather another mod set (a rain dance) blends in from the one before, as ours do.</summary>
     public static void Changed(WeatherChangedArgs e)
     {
-        if (e.Current == s_ours)
+        if (e.Current == s_ours || !Parts.Weather)
             return;   // ours: already blending
         Previous = e.Previous;
         s_ours = e.Current;
@@ -88,6 +92,8 @@ internal static class WeatherSystem
     /// <summary>Once per game frame while playing (the clock running): the blend goes on, the snow lies or melts.</summary>
     public static void Update()
     {
+        if (!Parts.Weather)
+            return;
         WindStep(Game.Time.MinutesPerFrame);
         double perFrame = Game.Time.MinutesPerFrame;
         if (Blend < 1)
@@ -123,6 +129,8 @@ internal static class WeatherSystem
     /// </summary>
     public static WeatherKind? Pick(bool force)
     {
+        if (!Parts.Weather)
+            return null;
         double stay = Settings.Changeability switch { Rate.Low => 0.85, Rate.Normal => 0.68, _ => 0.45 };
         if (!force && s_rng.NextDouble() < stay)
             return null;
@@ -163,7 +171,7 @@ internal static class WeatherSystem
 
     private static void Set(WeatherKind next)
     {
-        if (next == Current)
+        if (next == Current || !Parts.Weather)
             return;
         if (s_rng.Next(3) == 0)
             s_windWay = -s_windWay;   // a new weather may come with the wind from the other side
@@ -175,6 +183,8 @@ internal static class WeatherSystem
     /// <summary>As it is now from the start: no blend (a file loaded, the opening night).</summary>
     public static void Settle(WeatherKind w, double snow)
     {
+        if (!Parts.Weather)
+            return;
         Current = Previous = s_ours = w;
         Blend = 1;
         SnowCover = snow;
@@ -183,6 +193,8 @@ internal static class WeatherSystem
     /// <summary>Each frame: the weather into Game.Weather for every mod.</summary>
     public static void Publish()
     {
+        if (!Parts.Weather)
+            return;
         var w = Game.Weather;
         w.Wind = WindNow;
         w.Here = Shown;
@@ -209,6 +221,8 @@ internal static class WeatherSystem
     {
         get
         {
+            if (!Parts.Weather)
+                return LookOf(Game.Weather.Here);   // another mod's: as it says
             bool none = !Settings.Weather || Clock.DarkInPicture || InDesert;
             var a = LookOf(none ? WeatherKind.Clear : Previous);
             var b = LookOf(none ? WeatherKind.Clear : Current);

@@ -6,7 +6,7 @@ namespace LivingWorld;
 /// The time on the HUD, on one line under the rupees, bombs and arrows, centred between the item box and the hearts:
 /// the season's icon and its day, the weather's icon (the moon at night) and the clock, in the game's own digits, each
 /// part as the player chooses. Drawn into the game's HUD layer, it shows wherever the game shows its HUD and takes the
-/// same effects. In the Dark World, where time does not pass, an eclipse and runes instead.
+/// same effects. In the Dark World's endless night, an eclipse and runes instead.
 /// </summary>
 internal static class Hud
 {
@@ -61,7 +61,7 @@ internal static class Hud
     /// <summary>Every frame the game shows its HUD.</summary>
     public static void Draw()
     {
-        bool shown = Settings.ShowClock && s_icons != null && Game.Graphics.IsHudShown && !Clock.Intro;
+        bool shown = Settings.ShowClock && Parts.Clock && s_icons != null && Game.Graphics.IsHudShown && !Clock.Intro;
         s_part.Shown = shown;
         if (!shown)
             return;
@@ -70,10 +70,10 @@ internal static class Hud
             DarkParts(parts);
         else
         {
-            if (Settings.ShowDate && Settings.Seasons)
+            if (Settings.ShowDate && Clock.HasSeasons)
             {
                 parts.Add((s_icons, (int)Clock.Season, 0));                       // the season's icon says which one
-                if (Settings.HeldSeason == null)
+                if (Game.Time.HeldSeason == null)
                     parts.Add((Digits(Game.Time.DayOfSeason.ToString()), 0, 4));   // its day
             }
             if (Settings.ShowWeather)

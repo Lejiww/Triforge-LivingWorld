@@ -18,6 +18,9 @@ internal static class Clock
     /// <summary>The season: the calendar's, or the one the player keeps all year (Game.Time.HeldSeason).</summary>
     public static Season Season => Game.Time.Season;
 
+    /// <summary>There are seasons: the player's choice, or another mod's.</summary>
+    public static bool HasSeasons => !Parts.Seasons || Settings.Seasons;
+
     /// <summary>The Dark World knows no day (when the player keeps it so).</summary>
     public static bool EternalNight => Settings.DarkWorldNight && DarkInPicture;
 
@@ -43,6 +46,8 @@ internal static class Clock
     /// <summary>Once a frame while Link plays: time runs (outdoors, or everywhere), then the sun into Game.Time.</summary>
     public static void Advance()
     {
+        if (!Parts.Time)
+            return;
         bool runs = !Intro && (Settings.TimeIndoors || !Game.World.IsIndoors);
         Game.Time.MinutesPerFrame = runs ? MinutesPerFrame : 0;
         if (runs)
@@ -53,10 +58,15 @@ internal static class Clock
     public static void Publish()
     {
         var t = Game.Time;
-        t.DaysPerSeason = Settings.DaysPerSeason;
-        t.HeldSeason = Settings.Seasons ? Settings.HeldSeason : Season.Summer;   // (off: the season that changes the picture least, without its colors)
+        if (Parts.Seasons)
+        {
+            t.DaysPerSeason = Settings.DaysPerSeason;
+            t.HeldSeason = Settings.Seasons ? Settings.HeldSeason : Season.Summer;   // (off: the season that changes the picture least, without its colors)
+        }
+        if (!Parts.Time)
+            return;
         double night = Settings.NightShare / 100.0;
-        if (Settings.Seasons && Settings.LongerDays)
+        if (HasSeasons && Settings.LongerDays)
             night += Season switch { Season.Summer => -0.06, Season.Winter => 0.08, _ => 0.0 };
         night = Math.Clamp(night, 0.1, 0.8);
         double half = (1 - night) * 12;

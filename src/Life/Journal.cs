@@ -30,7 +30,7 @@ internal static class Journal
         a.Add("Naturalist", "Naturalist", $"Saw {Naturalist} different moments of the world's life.", goal: Naturalist);
         a.Add("JournalFull", "The whole journal", "Saw every moment of the world's life the journal knows.", goal: Director.All.Length);
         foreach (var e in Director.All.Where(e => e.Rarity >= Rarity.Rare))
-            a.Add("Saw" + e.Id, e.Name, e.Description, hidden: e.Rarity == Rarity.VeryRare);
+            a.Add("Saw" + e.Id, e.Name, e.Description, hidden: true);   // (not told before it is seen, as in the journal)
     }
 
     /// <summary>The file's journal (a game file started or a save state loaded).</summary>

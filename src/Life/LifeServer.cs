@@ -134,9 +134,9 @@ internal static class LifeServer
     /// <summary>An event that fits the place and the moment, by the events' rarity (null: none now).</summary>
     private static LifeEvent Draw(PlaceLife place, Spot spot)
     {
-        if (!Settings.Life || place.Playing.Count >= MaxAtOnce || Settings.LifeAmount <= 0 || Game.Launch.Get("LW_ALLEVENTS") != null)
+        if (!Parts.Life || !Settings.Life || place.Playing.Count >= MaxAtOnce || Settings.LifeAmount <= 0 || Game.Launch.Get("LW_ALLEVENTS") != null)
             return null;
-        var weather = !Settings.Weather || spot.Dark || spot.Desert ? WeatherKind.Clear : WeatherSystem.Current;
+        var weather = !WeatherSystem.IsOn || spot.Dark || spot.Desert ? WeatherKind.Clear : WeatherSystem.Current;
         var w = new World((Biome)spot.Biome, spot.Dark, weather, Game.Time.Season, Game.Time.Hour,
             Game.Time.Darkness, Game.Time.Twilight, Director.AfterRain);
         var playing = place.Playing.Keys.Select(Director.Find).Where(e => e != null).ToList();

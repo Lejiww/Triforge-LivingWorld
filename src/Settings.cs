@@ -49,9 +49,32 @@ internal static class Settings
     private static Dictionary<string, System.Text.Json.JsonElement> s_host;
     private static readonly Dictionary<string, object> s_hostCache = new();
 
-    /// <summary>The server's choices, as sent to the players.</summary>
-    public static Dictionary<string, System.Text.Json.JsonElement> Shared() =>
-        s_cache.Where(kv => !Personal.Contains(kv.Key)).ToDictionary(kv => kv.Key, kv => System.Text.Json.JsonSerializer.SerializeToElement(kv.Value));
+    /// <summary>The server's choices, as sent to the players: all of them (a dedicated server never reads those of the picture itself).</summary>
+    public static Dictionary<string, System.Text.Json.JsonElement> Shared()
+    {
+        if (!s_allRead)
+        {
+            s_allRead = true;
+            foreach (var p in typeof(Settings).GetProperties())
+                if (p.CanWrite && p.Name != nameof(Server))
+                    p.GetValue(null);
+            foreach (var w in Enum.GetValues<WeatherKind>()) Frequency(w);
+            foreach (var f in Enum.GetValues<LivingWorld.Life.Family>()) LifeShare(f);
+            foreach (var r in Enum.GetValues<LivingWorld.Life.Rarity>()) LifeRarity(r);
+        }
+        return s_cache.Where(kv => !Personal.Contains(kv.Key)).ToDictionary(kv => kv.Key, kv => System.Text.Json.JsonSerializer.SerializeToElement(kv.Value));
+    }
+    private static bool s_allRead;
+
+    /// <summary>The way to the server.</summary>
+    public static ServerLink Server { get; set; }
+
+    /// <summary>Each frame: somebody's game was left, and the player's own choices are back.</summary>
+    public static void Frame()
+    {
+        if (s_host != null && !Server.IsRemote)
+            FromServer(null);
+    }
 
     /// <summary>The server's choices came (they take the player's place while the server is another game; null: the player's own).</summary>
     public static void FromServer(Dictionary<string, System.Text.Json.JsonElement> values)
@@ -151,8 +174,10 @@ internal static class Settings
     public static int NatureVolume { get => Math.Clamp(Get("NatureVolume", 100), 0, 200); set => Set("NatureVolume", value); }
 
     // The night's lights into the API (Game.Time.Lights), where other mods may change them while they need.
-    private static void PushLights()
+    internal static void PushLights()
     {
+        if (!Parts.Night)
+            return;
         var l = Game.Time.Lights;
         l.Darkness = NightDarkness;
         l.LampRadius = LampRadius;
@@ -178,6 +203,7 @@ internal static class Settings
         foreach (WeatherKind w in Enum.GetValues<WeatherKind>())
             s_ctx.Settings.Remove("Often" + w);
         s_cache.Clear();
+        s_allRead = false;
         PushLights();
     }
 
@@ -193,7 +219,15 @@ internal static class Settings
         _ => Menu(),
     };
 
-    public static ModMenu Menu() => new ModMenu("Living World", "Time, night, seasons and weather")
+    public static ModMenu Menu()
+    {
+        var m = new ModMenu("Living World", "Time, night, seasons and weather");
+        if (Parts.LeftOut is { } parts)
+            m.Text($"Left to another mod: {parts}.");
+        return Lines(m);
+    }
+
+    private static ModMenu Lines(ModMenu menu) => menu
         .Header("Time")
         .Slider("Day length", 6, 60, () => DayMinutes, v => DayMinutes = v, step: 2, format: v => $"{v} min",
             help: "How many real minutes a whole day lasts: morning, day, dusk, night and dawn.")
@@ -205,9 +239,9 @@ internal static class Settings
             help: "The game's opening storm is a night at 2:00 until Zelda is safe at the sanctuary; the first morning comes after it. Off: time runs from the start.")
         .Header("World map")
         .Toggle("Map follows the time", () => MapFollows, v => MapFollows = v,
-            help: "The world map (X, the flute) as the world is now: dark at night with the windows lit, the season's colors and snow, the weather's clouds and rain. With the Real world and Parchment maps (Options > HD effects). Off: always a clear day.")
+            help: "The world map (X, the flute) as the world is now: dark at night with the windows lit, the season's colors and snow, the weather's clouds and rain. With the Real world map (Options > HD effects > World map); the Parchment is a drawing, always the same. Off: always a clear day.")
         .Header("Pages")
-        .Submenu("Clock on the screen", ClockMenu, help: "What the line under the hearts shows: the date, the weather and the time.")
+        .Submenu("Clock on the screen", ClockMenu, help: "What the clock's line shows: the date, the weather and the time.")
         .Submenu("Night", NightMenu, help: "How dark the night gets, the light Link carries, the dusk and the dawn.")
         .Submenu("Seasons", SeasonsMenu, help: "Whether the seasons pass, how long they last, and how each one looks.")
         .Submenu("Weather", WeatherMenu, help: "Which weathers come and how often, how strong each one is, lightning and sounds.")
@@ -219,7 +253,7 @@ internal static class Settings
 
     private static ModMenu ClockMenu() => new ModMenu("Clock on the screen", "Living World")
         .Toggle("Show the clock", () => ShowClock, v => ShowClock = v,
-            help: "A line under the hearts, in the game's own digits. In the Dark World, where time does not pass, an eclipse and runes instead.")
+            help: "A line under the rupees, the bombs and the arrows, in the game's own digits (Options > Video > Move the HUD puts it elsewhere). In the Dark World's endless night, an eclipse and runes instead.")
         .Toggle("Show the date", () => ShowDate, v => ShowDate = v, enabled: () => ShowClock,
             help: "The season's icon and its day, before the time.")
         .Toggle("Show the weather", () => ShowWeather, v => ShowWeather = v, enabled: () => ShowClock,
@@ -371,18 +405,18 @@ internal static class Settings
     private static ModMenu TryMenu()
     {
         var m = new ModMenu("Try it", "Living World")
-            .Button("Skip to the night", () => Game.Time.SetHour(Game.Time.Sunset + 1.2), enabled: () => Game.World.IsPlaying)
-            .Button("Skip to the morning", () => Game.Time.SetHour(Game.Time.Sunrise + 0.8), enabled: () => Game.World.IsPlaying)
+            .Button("Skip to the night", () => Game.Time.SetHour(Game.Time.Sunset + 1.2), enabled: () => Game.World.IsPlaying && Parts.Time)
+            .Button("Skip to the morning", () => Game.Time.SetHour(Game.Time.Sunrise + 0.8), enabled: () => Game.World.IsPlaying && Parts.Time)
             .Button("Next season", () => Game.Time.Minutes += Game.Time.DayLength * Game.Time.DaysPerSeason,
-                enabled: () => Game.World.IsPlaying && Seasons && HeldSeason == null)
+                enabled: () => Game.World.IsPlaying && Parts.Time && Parts.Seasons && Seasons && HeldSeason == null)
             .Header("Weather now");
         foreach (WeatherKind w in Enum.GetValues<WeatherKind>())
-            m.Button(w.ToString(), () => WeatherSystem.Force(w), enabled: () => Game.World.IsPlaying && Weather);
+            m.Button(w.ToString(), () => WeatherSystem.Force(w), enabled: () => Game.World.IsPlaying && Weather && Parts.Weather);
         m.Header("Life now");
         foreach (var e in LivingWorld.Life.Director.All)
         {
             var ev = e;
-            m.Button(ev.Name, () => LivingWorld.Life.Director.Start(ev), enabled: () => Game.World.IsPlaying && Game.World.IsOutdoorsOnScreen,
+            m.Button(ev.Name, () => LivingWorld.Life.Director.Start(ev), enabled: () => Game.World.IsPlaying && Game.World.IsOutdoorsOnScreen && Parts.Life,
                 help: "This moment of life now, where you are, whatever the place and the hour.");
         }
         return m

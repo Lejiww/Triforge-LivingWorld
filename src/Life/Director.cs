@@ -55,7 +55,7 @@ internal static class Director
         if (Find(d.Id) is not { } e)
             return;
         var here = Game.World.Here;
-        bool there = here != null && (int)here.Kind == d.Kind && here.Id == d.Place && Settings.Life && Game.World.IsOutdoorsOnScreen;
+        bool there = here != null && (int)here.Kind == d.Kind && here.Id == d.Place && Parts.Life && Settings.Life && Game.World.IsOutdoorsOnScreen;
         if (there && Start(e))
             s_where[e] = (d.Kind, d.Place);
         else

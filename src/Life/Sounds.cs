@@ -51,7 +51,7 @@ internal static class Sounds
     /// <summary>Each game frame: the ambiences' levels for here and now.</summary>
     public static void Frame()
     {
-        bool outdoors = Game.World.IsOutdoorsOnScreen && Game.World.Here != null && !Clock.Intro;
+        bool outdoors = Parts.Life && Game.World.IsOutdoorsOnScreen && Game.World.Here != null && !Clock.Intro;
         var levels = new Dictionary<string, float>();
         if (outdoors)
             Ambience(Director.Here, Game.World.Area, levels);

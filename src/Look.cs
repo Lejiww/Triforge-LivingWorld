@@ -22,23 +22,32 @@ internal static class Look
     public static void Update()
     {
         var grade = Game.Graphics.Grade;
-        var sky = Game.Graphics.Sky;
-        grade.Reset();
-        sky.CloudCover = null;   // (not Sky.Reset: a flash of lightning fades by itself)
-        sky.Wind = 1;
-        sky.SetFall(Precipitation.None, 0);
+        Begin(grade);
+        Draw(grade, Game.Graphics.Sky);
+        s_left = Colors.Of(grade);
+    }
+
+    private static void Draw(ScreenGrade grade, Sky sky)
+    {
+        if (Parts.Weather)
+        {
+            sky.CloudCover = null;   // (not Sky.Reset: a flash of lightning fades by itself)
+            sky.Wind = 1;
+            sky.SetFall(Precipitation.None, 0);
+        }
         if (!Game.World.IsOutdoorsOnScreen)   // indoors: the rooms have their own light
         {
             SetAmbient(AmbientSound.None);
             s_thunderIn = 0;   // no thunder heard indoors
             return;
         }
-        var look = Clock.Intro ? WeatherSystem.LookOf(WeatherKind.Storm) : WeatherSystem.Now;   // the rainy night: always its storm
+        var look = !Parts.Weather ? new WeatherSystem.Look { Light = 1, Sat = 1 }   // (another mod draws it)
+            : Clock.Intro ? WeatherSystem.LookOf(WeatherKind.Storm) : WeatherSystem.Now;   // the rainy night: always its storm
         var lights = Game.Time.Lights;
-        double tw = Settings.TwilightColors ? Game.Time.Twilight : 0;
+        double tw = Settings.TwilightColors && Parts.Night ? Game.Time.Twilight : 0;
 
         // Light of the hour and of the weather.
-        grade.Red = grade.Green = grade.Blue = look.Light;
+        grade.Red *= look.Light; grade.Green *= look.Light; grade.Blue *= look.Light;
         if (tw > 0)   // dusk: warm, golden
         {
             grade.Red *= (float)(1 + 0.10 * tw); grade.Green *= (float)(1 - 0.06 * tw); grade.Blue *= (float)(1 - 0.18 * tw);
@@ -47,17 +56,22 @@ internal static class Look
         {
             grade.Red *= (float)(1 + 0.05 * -tw); grade.Green *= (float)(1 - 0.04 * -tw); grade.Blue *= (float)(1 + 0.04 * -tw);
         }
-        grade.Saturation = look.Sat;
-        grade.Darkness = (float)(Game.Time.Darkness * lights.Darkness / 100.0);
-        grade.LightRadius = Game.Items[ItemId.Lamp].Has ? lights.LampRadius : 0;   // Link's light: his lamp's only
-        grade.LightWarmth = lights.Warmth;
-        grade.Fog = look.Fog;
+        grade.Saturation *= look.Sat;
+        if (Parts.Night)
+        {
+            grade.Darkness = (float)(Game.Time.Darkness * lights.Darkness / 100.0);
+            grade.LightRadius = Game.Items[ItemId.Lamp].Has ? lights.LampRadius : 0;   // Link's light: his lamp's only
+            grade.LightWarmth = lights.Warmth;
+        }
+        if (Parts.Weather)
+            grade.Fog = look.Fog;
         if (Clock.EternalNight)
         {
             Map(look, grade);
             // The Dark World: its endless night and Link's light only - no weather, no seasons (its own haze stays
             // the engine's).
-            sky.CloudCover = 0f;   // no clouds over it, nor their shadows
+            if (Parts.Weather)
+                sky.CloudCover = 0f;   // no clouds over it, nor their shadows
             SetAmbient(AmbientSound.None);
             s_thunderIn = 0;
             return;
@@ -65,6 +79,12 @@ internal static class Look
 
         Seasons(grade);
         Map(look, grade);
+        if (!Parts.Weather)
+        {
+            SetAmbient(AmbientSound.None);
+            s_thunderIn = 0;
+            return;
+        }
 
         sky.CloudCover = look.Cover * (float)(1 - Clock.White);
         sky.Wind = (float)WeatherSystem.WindNow;   // its way and its strength (Game.Weather.Wind)
@@ -94,12 +114,64 @@ internal static class Look
             : sheltered ? AmbientSound.LightRain : AmbientSound.HeavyRain);   // under cover: the game's rain heard indoors
     }
 
+    // ---- Beside another mod's part of the picture (Parts): what it set is kept, and ours added to it.
+
+    private readonly record struct Colors(float Red, float Green, float Blue, float Saturation, float Darkness, float LightRadius, float LightWarmth, float Fog, float Autumn, float Snow)
+    {
+        public static Colors Of(ScreenGrade g) => new(g.Red, g.Green, g.Blue, g.Saturation, g.Darkness, g.LightRadius, g.LightWarmth, g.Fog, g.Autumn, g.Snow);
+    }
+
+    private static Colors s_found, s_left;   // the other mod's, before ours; as we left it
+
+    // The picture's light before ours: the game's own, or the other mod's. A value still as we left it was not set again since: it is
+    // what we had found.
+    private static void Begin(ScreenGrade g)
+    {
+        if (Parts.WholePicture)
+        {
+            g.Reset();
+            return;
+        }
+        static float Was(float now, float left, float found) => now == left ? found : now;
+        g.Red = Was(g.Red, s_left.Red, s_found.Red);
+        g.Green = Was(g.Green, s_left.Green, s_found.Green);
+        g.Blue = Was(g.Blue, s_left.Blue, s_found.Blue);
+        g.Saturation = Was(g.Saturation, s_left.Saturation, s_found.Saturation);
+        g.Darkness = Was(g.Darkness, s_left.Darkness, s_found.Darkness);
+        g.LightRadius = Was(g.LightRadius, s_left.LightRadius, s_found.LightRadius);
+        g.LightWarmth = Was(g.LightWarmth, s_left.LightWarmth, s_found.LightWarmth);
+        g.Fog = Was(g.Fog, s_left.Fog, s_found.Fog);
+        g.Autumn = Was(g.Autumn, s_left.Autumn, s_found.Autumn);
+        g.Snow = Was(g.Snow, s_left.Snow, s_found.Snow);
+        s_found = Colors.Of(g);
+    }
+
+    /// <summary>No game file played (the title, the file select, the credits): our light and our sky away.</summary>
+    public static void Clear()
+    {
+        Begin(Game.Graphics.Grade);
+        s_left = Colors.Of(Game.Graphics.Grade);
+        if (!Parts.Weather)
+            return;
+        Game.Graphics.Sky.Reset();
+        Game.Graphics.Sky.HideGameRain = false;
+    }
+
+    /// <summary>A part left to another mod or taken back: the picture as the game has it, for each to set its own again.</summary>
+    public static void Release()
+    {
+        Game.Graphics.Grade.Reset();
+        Game.Graphics.Sky.Reset();
+        Game.Graphics.Sky.HideGameRain = false;
+        s_found = s_left = Colors.Of(Game.Graphics.Grade);
+    }
+
     // Each season plainly its own: spring fresh and vivid, summer warm and bright, autumn's leaves turning (most in
     // mid-autumn, never green again before winter), winter cold, pale, the grass frosted, white under the snow. Scenery
     // only: the engine keeps them off the characters.
     private static void Seasons(ScreenGrade grade)
     {
-        float k = Settings.Seasons && Settings.SeasonColors ? Settings.SeasonStrength / 100f : 0f;
+        float k = Parts.Seasons && Settings.Seasons && Settings.SeasonColors ? Settings.SeasonStrength / 100f : 0f;
         float frost = 0;
         switch (Clock.Season)
         {
@@ -110,7 +182,7 @@ internal static class Look
                 grade.Saturation *= 1 + 0.10f * k; grade.Red *= 1 + 0.07f * k; grade.Green *= 1 + 0.02f * k; grade.Blue *= 1 - 0.10f * k;
                 break;
             case Season.Autumn:
-                if (Settings.AutumnLeaves)
+                if (Parts.Seasons && Settings.AutumnLeaves)
                 {
                     double p = Game.Time.SeasonProgress;
                     grade.Autumn = (float)(0.55 + 0.40 * Math.Sin(Math.PI * Math.Clamp(p * 1.1, 0, 1)));
@@ -119,11 +191,11 @@ internal static class Look
                 break;
             case Season.Winter:
                 grade.Saturation *= 1 - 0.22f * k; grade.Red *= 1 - 0.05f * k; grade.Blue *= 1 + 0.10f * k;
-                if (Settings.Frost) frost = 0.30f;
+                if (Parts.Seasons && Settings.Frost) frost = 0.30f;
                 break;
         }
         if (!WeatherSystem.InDesert && !Game.World.IsSheltered)   // no snow lies under the bridge
-            grade.Snow = (float)Math.Min(1.0, frost + WeatherSystem.SnowCover * 0.85);
+            grade.Snow = Math.Max(grade.Snow, (float)Math.Min(1.0, frost + (Parts.Weather ? WeatherSystem.SnowCover * 0.85 : 0)));
     }
 
     // The world map (X, the flute's) as the hour, the season and the weather have it (Game.World.Map.Look), when the
@@ -132,17 +204,21 @@ internal static class Look
     {
         var m = Game.World.Map.Look;
 
-        if (!OnMap)
+        if (!OnMap || !Parts.Night && !Parts.Weather && !Parts.Seasons)
             return;
         if (!Settings.MapFollows)
         {
             m.Reset();
             return;
         }
-        m.Night = (float)Math.Min(0.9, Game.Time.Darkness * Math.Min(1.0, Game.Time.Lights.Darkness / 300.0));
-        m.Clouds = look.Cover;
-        m.Overcast = Math.Clamp((1 - look.Light) * 3, 0f, 1f);
-        m.Rain = Math.Max(look.Rain, look.Snow * 0.6f);
+        if (Parts.Night)
+            m.Night = (float)Math.Min(0.9, Game.Time.Darkness * Math.Min(1.0, Game.Time.Lights.Darkness / 300.0));
+        if (Parts.Weather)
+        {
+            m.Clouds = look.Cover;
+            m.Overcast = Math.Clamp((1 - look.Light) * 3, 0f, 1f);
+            m.Rain = Math.Max(look.Rain, look.Snow * 0.6f);
+        }
         m.Snow = grade.Snow;
         m.Autumn = grade.Autumn;
         float light = Math.Max(0.2f, look.Light);   // (the grey sky is the map's own Overcast)

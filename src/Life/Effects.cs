@@ -55,7 +55,7 @@ internal static partial class Effects
     /// <summary>Each game frame (Living World's): the world outdoors on the screen.</summary>
     public static void Frame()
     {
-        if (!Game.World.IsOutdoorsOnScreen || Game.World.Here == null || Clock.Intro)
+        if (!Parts.Life || !Game.World.IsOutdoorsOnScreen || Game.World.Here == null || Clock.Intro)
             return;
         bool running = Game.World.IsPlaying;
         if (running)

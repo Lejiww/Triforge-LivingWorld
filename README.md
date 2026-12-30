@@ -19,7 +19,7 @@ It asks for nothing on the Internet.
 
 ## Get it
 
-In Triforge's launcher, on the **Browse** page. It needs Triforge 1.0.4 or newer.
+In Triforge's launcher, on the **Browse** page. It needs Triforge 1.0.9 or newer.
 
 ## First steps
 

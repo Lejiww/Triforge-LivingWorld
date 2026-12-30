@@ -44,7 +44,7 @@ internal static class Shelter
     {
         Game.Events.Sprites.Loading.Subscribe(a =>
         {
-            if (Settings.Shelter && Settings.Weather && !Clock.Intro && a.Area.Biome == Biome.Village && s_people.Contains((int)a.Type) && Foul)
+            if (Parts.Life && Settings.Shelter && WeatherSystem.IsOn && !Clock.Intro && a.Area.Biome == Biome.Village && s_people.Contains((int)a.Type) && Foul)
                 a.Cancel = true;
         });
         Game.Events.World.AreaEntered.Subscribe(e =>
@@ -71,7 +71,7 @@ internal static class Shelter
     private static void People()
     {
         bool village = Village;
-        if (!Settings.Shelter || !Settings.Weather || !Foul || !village && (s_going.Count == 0 || Game.World.IsDarkWorld || Game.World.ModWorld != null))
+        if (!Parts.Life || !Settings.Shelter || !WeatherSystem.IsOn || !Foul || !village && (s_going.Count == 0 || Game.World.IsDarkWorld || Game.World.ModWorld != null))
         {
             s_going.Clear();
             return;
@@ -176,7 +176,7 @@ internal static class Shelter
     {
         var shown = WeatherSystem.Shown;
         var link = Game.Link;
-        if (!Settings.WindPush || !Settings.Weather || shown is not (WeatherKind.Storm or WeatherKind.Blizzard)
+        if (!Settings.WindPush || !Parts.Weather || !Settings.Weather || shown is not (WeatherKind.Storm or WeatherKind.Blizzard)
             || link.State != LinkState.Ground || !link.CanOpenMenu || link.Z != 0 || Game.World.ModWorld != null || HandsAtWork)
         {
             s_push = 0;
