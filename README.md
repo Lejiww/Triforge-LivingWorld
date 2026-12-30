@@ -97,7 +97,7 @@ Then `dotnet run` plays the game with the mod, and `dotnet publish -p:PublishPro
 
 The code and the animals are under the MIT license, see [LICENSE](LICENSE).
 
-The icons of the clock (the seasons, the weathers, the moon) are drawn by **Mila**. Thank you!
+The icons of the clock (the seasons, the weathers, the moon) are drawn by **Pinsel**. Thank you!
 
 The sounds are recordings from [freesound.org](https://freesound.org), all in the public domain (Creative Commons 0). Thanks to their authors: they are
 all named, with a link to each recording, in [Credits](https://github.com/Lejiww/Triforge-LivingWorld/wiki/Credits) and in
