@@ -6,7 +6,8 @@ namespace LivingWorld.Life;
 /// The life events on the server (its world lives around each player, not around itself):
 /// every player's part tells it where its Link is (<see cref="Spot"/>), and for each place where players are it draws
 /// now and then an event that fits there and sends it to the players of that place, who play it. Two players in the
-/// same place see the same moment. A player's part says when an event of its place is over; the place rests a while.
+/// same place see the same moment. A player's part says when an event of its place is over; it is quiet around that player for a
+/// while then, wherever he goes: into the next area, a house, a menu.
 /// The same with a player hosting and with a dedicated server (no Link of its own).
 /// </summary>
 internal static class LifeServer
@@ -49,6 +50,9 @@ internal static class LifeServer
     private static readonly Dictionary<int, (Player Player, Spot Spot)> s_spots = new();   // by player (0: this game alone)
     private static readonly Dictionary<(int, int, bool), PlaceLife> s_places = new();
     private static readonly Dictionary<string, long> s_restUntil = new();
+    // By player, the quiet left before another event may come: in frames of the usual pace, which go by faster or slower as the settings
+    // want the events often (so a change of theirs is felt at once).
+    private static readonly Dictionary<int, double> s_quiet = new();
     private static readonly Random s_rng = new();
     private static long s_frame;
 
@@ -57,40 +61,49 @@ internal static class LifeServer
     public static void Load(ModServer server)
     {
         server.On<Spot>("where", (from, spot) => s_spots[from?.Id ?? 0] = (from, spot));
-        server.On<Over>("over", (_, o) =>
-        {
-            if (s_places.TryGetValue((o.Kind, o.Place, false), out var a)) Ended(a, o.Id, o.NoRoom);
-            if (s_places.TryGetValue((o.Kind, o.Place, true), out var b)) Ended(b, o.Id, o.NoRoom);
-        });
-        server.PlayerLeft.Subscribe(p => s_spots.Remove(p.Id));
+        server.On<Over>("over", (from, o) => Ended(from?.Id ?? 0, o));
+        server.PlayerLeft.Subscribe(p => { s_spots.Remove(p.Id); s_quiet.Remove(p.Id); });
         server.Frame.Subscribe(_ => Frame(server));
     }
 
-    private static void Ended(PlaceLife place, string id, bool noRoom)
+    // A player saw the end of an event, or went away from it.
+    private static void Ended(int player, Over over)
     {
-        if (!place.Playing.Remove(id) || Director.Find(id) is not { } e)
+        if (Director.Find(over.Id) is not { } e)
             return;
-        if (noRoom)
+        // (where it was drawn, and where he is now: in the open world it comes along with him)
+        var at = new List<(int, int, bool)> { (over.Kind, over.Place, false), (over.Kind, over.Place, true) };
+        if (s_spots.TryGetValue(player, out var now))
+            at.Add(now.Spot.Key);
+        foreach (var key in at)
+            if (s_places.TryGetValue(key, out var place) && place.Playing.Remove(over.Id) && over.NoRoom)
+                place.NextDraw = s_frame + 60;
+        if (over.NoRoom)
         {
             // nothing was seen: another one soon, this one a little later (Link may have moved on)
-            s_restUntil[id] = s_frame + 45 * 60;
-            place.NextDraw = s_frame + 60;
+            Rest(over.Id, 45 * 60);
+            s_quiet[player] = 0;
             return;
         }
-        // it rests a while before it may come again: the rarer, the longer
-        s_restUntil[id] = s_frame + e.Rarity switch { Rarity.Common => 2 * 60 * 60, Rarity.Uncommon => 4 * 60 * 60, Rarity.Rare => 8 * 60 * 60, _ => 15 * 60 * 60 };
-        place.NextDraw = Math.Max(place.NextDraw, s_frame + Calm(e));
+        Rest(e);
+        s_quiet[player] = Math.Max(s_quiet.GetValueOrDefault(player), Calm(e));
     }
 
-    /// <summary>The quiet between two moments: 20 to 40 seconds, less or more as the settings want them often.</summary>
-    private static long Calm(LifeEvent after = null) => (long)(s_rng.Next(20 * 60, 40 * 60) * 100.0 / Math.Max(10, Settings.LifeAmount)
-        * 100.0 / Math.Max(100, after == null ? 100 : Settings.LifeShare(after.Family)));
+    private static void Rest(string id, long frames) => s_restUntil[id] = Math.Max(s_restUntil.GetValueOrDefault(id), s_frame + frames);
+
+    // it rests a while before it may come again: the rarer, the longer
+    private static void Rest(LifeEvent e) => Rest(e.Id, e.Rarity switch { Rarity.Common => 2 * 60 * 60, Rarity.Uncommon => 4 * 60 * 60, Rarity.Rare => 8 * 60 * 60, _ => 15 * 60 * 60 });
+
+    /// <summary>The quiet between two moments: 20 to 40 seconds of the usual pace, less after a kind the player wants more often.</summary>
+    private static double Calm(LifeEvent after) => s_rng.Next(20 * 60, 40 * 60) * 100.0 / Math.Max(100, Settings.LifeShare(after.Family));
 
     private static void Frame(ModServer server)
     {
         s_frame++;
         if (!server.IsRunning)
             return;
+        foreach (int player in s_quiet.Keys.ToList())
+            s_quiet[player] = Math.Max(0, s_quiet[player] - Settings.LifeAmount / 100.0);
         // the places where players are now (a place nobody is in forgets its events)
         var groups = s_spots.Values.Where(v => v.Spot.Out).GroupBy(v => v.Spot.Key).ToDictionary(g => g.Key, g => g.ToList());
         foreach (var key in s_places.Keys.Where(k => !groups.ContainsKey(k)).ToList())
@@ -101,20 +114,19 @@ internal static class LifeServer
             {
                 s_places[key] = place = new PlaceLife { NextDraw = s_frame + s_rng.Next(180, 420) };   // the first a few seconds after Link comes
                 foreach (var id in here.SelectMany(h => h.Spot.Playing).Distinct())
-                {
                     place.Playing[id] = s_frame + LongestEvent;
-                    place.NextDraw = s_frame + Calm();   // (one plays already: the next in its time)
-                }
             }
             foreach (var (id, until) in place.Playing.ToList())
-                if (s_frame >= until)
-                    Ended(place, id, false);
-            if (s_frame < place.NextDraw)
+                if (s_frame >= until && place.Playing.Remove(id) && Director.Find(id) is { } lost)
+                    Rest(lost);
+            if (s_frame < place.NextDraw || here.Exists(h => s_quiet.GetValueOrDefault(h.Player?.Id ?? 0) > 0))
                 continue;
             place.NextDraw = s_frame + 120;
             if (Draw(place, here[0].Spot) is not { } e)
                 continue;
-            place.NextDraw = s_frame + Calm(e);
+            double calm = Calm(e);
+            foreach (var (player, _) in here)
+                s_quiet[player?.Id ?? 0] = calm;
             // of a kind the player wants less often: at times it is its turn, and it stays quiet
             if (s_rng.Next(100) >= Settings.LifeShare(e.Family))
                 continue;

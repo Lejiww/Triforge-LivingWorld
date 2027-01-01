@@ -33,10 +33,12 @@ internal static class Hud
 
     private static ModImage Digits(string t)
     {
-        if (!s_texts.TryGetValue(t, out var img))
+        bool counters = Settings.ClockDigits;
+        string key = counters ? "#" + t : t;
+        if (!s_texts.TryGetValue(key, out var img))
         {
             if (s_texts.Count > 200) s_texts.Clear();
-            s_texts[t] = img = ModImage.Text(t, kWhite, box: false);   // the game's digits, an outline instead of black cells
+            s_texts[key] = img = counters ? Game.Ui.Hud.Digits(t) : ModImage.Text(t, kWhite, box: false);   // (the game's letters, an outline instead of black cells)
         }
         return img;
     }
@@ -65,8 +67,38 @@ internal static class Hud
         s_part.Shown = shown;
         if (!shown)
             return;
+        var (parts, w) = Pieces(Clock.EternalNight);
+        // centred in the free space, each part centred on the line's height (16)
+        int x = SpaceLeft + Math.Max(0, (SpaceRight - SpaceLeft - w) / 2);
+        foreach (var p in parts)
+        {
+            Game.Graphics.DrawHud(p.img, p.frame, x, LineY + (16 - p.img.FrameHeight) / 2);
+            x += p.img.FrameWidth + p.gap;
+        }
+    }
+
+    /// <summary>The line as it is now, by day, in one picture (the settings show it); empty when it is not shown.</summary>
+    public static ModImage Line()
+    {
+        if (!Settings.ShowClock || s_icons == null)
+            return new ModImage(104, 16, new uint[104 * 16]);
+        var (parts, w) = Pieces(false);
+        var pieces = new List<(ModImage, int, int, int, int, int, int, bool, bool)>();
+        int x = Math.Max(0, (104 - w) / 2);
+        foreach (var (img, frame, gap) in parts)
+        {
+            int across = img.Width / img.FrameWidth;
+            pieces.Add((img, frame % across * img.FrameWidth, frame / across * img.FrameHeight, img.FrameWidth, img.FrameHeight, x, (16 - img.FrameHeight) / 2, false, false));
+            x += img.FrameWidth + gap;
+        }
+        return ModImage.Compose(Math.Max(104, w), 16, pieces.ToArray());
+    }
+
+    // What the line is made of, and how wide it is.
+    private static (List<(ModImage img, int frame, int gap)> Parts, int Width) Pieces(bool dark)
+    {
         var parts = new List<(ModImage img, int frame, int gap)>();
-        if (Clock.EternalNight)
+        if (dark)
             DarkParts(parts);
         else
         {
@@ -80,15 +112,7 @@ internal static class Hud
                 parts.Add((s_icons, WeatherIcon(), 0));
             parts.Add((Digits(Clock.TimeText), 0, 0));
         }
-        // centred in the free space, each part centred on the line's height (16)
-        int w = 0;
-        foreach (var p in parts) w += p.img.FrameWidth + p.gap;
-        int x = SpaceLeft + Math.Max(0, (SpaceRight - SpaceLeft - w) / 2);
-        foreach (var p in parts)
-        {
-            Game.Graphics.DrawHud(p.img, p.frame, x, LineY + (16 - p.img.FrameHeight) / 2);
-            x += p.img.FrameWidth + p.gap;
-        }
+        return (parts, parts.Sum(p => p.img.FrameWidth + p.gap));
     }
 
     // ---- The Dark World: no hours, no seasons, no sky. In their place an eclipse - a black sun ringed with a violet

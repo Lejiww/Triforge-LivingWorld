@@ -45,7 +45,7 @@ internal static class Settings
     // ---- In a game played together: the host decides (its choices given to the others)
 
     /// <summary>The player's own whatever the host's: what the screen shows and how loud.</summary>
-    private static readonly HashSet<string> Personal = new() { "ShowClock", "ShowDate", "ShowWeather", "Clock24", "JournalNotices", "NatureVolume" };
+    private static readonly HashSet<string> Personal = new() { "ShowClock", "ShowDate", "ShowWeather", "Clock24", "ClockDigits", "JournalNotices", "NatureVolume" };
     private static Dictionary<string, System.Text.Json.JsonElement> s_host;
     private static readonly Dictionary<string, object> s_hostCache = new();
 
@@ -99,6 +99,8 @@ internal static class Settings
     public static bool ShowDate { get => Get("ShowDate", true); set => Set("ShowDate", value); }
     public static bool ShowWeather { get => Get("ShowWeather", true); set => Set("ShowWeather", value); }
     public static bool Clock24 { get => Get("Clock24", true); set => Set("Clock24", value); }
+    /// <summary>The clock and the season's day written as the game's counters.</summary>
+    public static bool ClockDigits { get => Get("ClockDigits", false); set => Set("ClockDigits", value); }
 
     // ---- Night
     public static int NightDarkness { get => Math.Clamp(Get("NightDarkness", 300), 30, 500); set { Set("NightDarkness", value); PushLights(); } }
@@ -187,7 +189,7 @@ internal static class Settings
     private static void Defaults()
     {
         foreach (var key in new[] { "DayMinutes", "NightShare", "TimeIndoors", "IntroNight", "MapFollows", "ShowClock", "ShowDate", "ShowWeather",
-                     "Clock24", "NightDarkness", "LampRadius", "LightWarmth", "TwilightColors", "DarkWorldNight",
+                     "Clock24", "ClockDigits", "NightDarkness", "LampRadius", "LightWarmth", "TwilightColors", "DarkWorldNight",
                      "Seasons", "SeasonMode", "DaysPerSeason", "SeasonColors", "SeasonStrength", "AutumnLeaves", "Frost", "SnowLies", "SnowMelt",
                      "LongerDays", "Weather", "Changeability", "BlendMinutes", "CloudAmount", "RainAmount", "SnowAmount", "FogAmount",
                      "WindAmount", "DullAmount", "Lightning", "LightningRate", "Thunder", "RainSound", "DryDesert",
@@ -251,7 +253,10 @@ internal static class Settings
         .Header("All the settings")
         .Button("Back to the defaults", Defaults, help: "Every setting of Living World as it first was.");
 
+    // (its picture on top: the line as it is now, made again at each change)
     private static ModMenu ClockMenu() => new ModMenu("Clock on the screen", "Living World")
+        .RemadeWhen(() => (ShowClock, ShowDate, ShowWeather, Clock24, ClockDigits, Clock.TimeText), ClockMenu)
+        .Image(Hud.Line(), 0, 64)
         .Toggle("Show the clock", () => ShowClock, v => ShowClock = v,
             help: "A line under the rupees, the bombs and the arrows, in the game's own digits (Options > Video > Move the HUD puts it elsewhere). In the Dark World's endless night, an eclipse and runes instead.")
         .Toggle("Show the date", () => ShowDate, v => ShowDate = v, enabled: () => ShowClock,
@@ -259,7 +264,9 @@ internal static class Settings
         .Toggle("Show the weather", () => ShowWeather, v => ShowWeather = v, enabled: () => ShowClock,
             help: "The weather's icon before the time; at night, the moon as it is tonight.")
         .Choice("Clock", new[] { (true, "24 hours"), (false, "12 hours") }, () => Clock24, v => Clock24 = v, enabled: () => ShowClock,
-            help: "20:30 or 8:30PM.");
+            help: "20:30 or 8:30PM.")
+        .Choice("Digits", new[] { (false, "Clock's own"), (true, "Counters'") }, () => ClockDigits, v => ClockDigits = v, enabled: () => ShowClock,
+            help: "Counters': the time and the season's day written as the rupees, the bombs and the arrows are, in the same digits and colors.");
 
     private static ModMenu NightMenu() => new ModMenu("Night", "Living World")
         .Header("Darkness")

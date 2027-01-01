@@ -1,4 +1,4 @@
-![Living World](Package/banner.png)
+<img src="Package/icon.png" alt="Living World" width="128">
 
 # Living World
 
